@@ -374,3 +374,27 @@ async def _fetch_jwks_with_failing_client(jwks_url):
 def test_fetch_jwks_falls_back_to_cached_on_fetch_failure_end_to_end():
     """End-to-end verification of the cache fallback acceptance criterion."""
     test_fetch_jwks_falls_back_to_cached_on_fetch_failure()
+
+
+def test_validate_jwt_signature_directly():
+    """Direct test of validate_jwt_signature with mocked JWKS.
+
+    Verifies the function correctly validates a JWT using a mocked JWKS,
+    returning the verified claims when the token signature is valid and the
+    kid matches a key in the JWKS.
+    """
+    import asyncio
+    from unittest.mock import patch
+
+    from app.core.security import validate_jwt_signature
+
+    token = make_test_jwt(roles=["operator"])
+    with patch(
+        "app.core.security.fetch_jwks",
+        new_callable=AsyncMock,
+        return_value=TEST_JWKS,
+    ):
+        claims = asyncio.run(validate_jwt_signature(token))
+        assert claims["sub"] == "test-user-id"
+        assert claims["aud"] == "workbench-client"
+        assert "operator" in claims.get("realm_access", {}).get("roles", [])
