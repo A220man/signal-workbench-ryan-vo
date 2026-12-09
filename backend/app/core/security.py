@@ -116,6 +116,12 @@ async def fetch_jwks(jwks_url: str) -> Dict:
                 resp = await client.get(jwks_url)
                 resp.raise_for_status()
                 jwks = resp.json()
+                # Validate JWKS structure
+                if not isinstance(jwks, dict) or "keys" not in jwks:
+                    raise HTTPException(
+                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        detail="Invalid JWKS response: missing 'keys' field",
+                    )
         except Exception as e:
             # If we have stale cache, use it; otherwise raise
             if jwks_url in _JWKS_CACHE:
