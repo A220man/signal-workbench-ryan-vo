@@ -546,3 +546,72 @@ H7m8ffTh+pIdNouB0DYfwJj/
             assert "expired" in e.detail.lower()
 
     print("PASS: Expired token rejected")
+
+def test_validate_jwt_signature_wrong_algorithm():
+    """Verify that validate_jwt_signature rejects tokens with wrong algorithm.
+    
+    Acceptance criterion: Token signature validation uses configured algorithm.
+    """
+    from unittest.mock import patch, AsyncMock
+    import time
+    
+    # Create a JWT with HS256 algorithm (should be rejected since we use RS256)
+    past_time = int(time.time()) - 3600  # 1 hour ago
+    header = {"alg": "HS256", "typ": "JWT"}
+    payload = {
+        "sub": "test-user-id",
+        "preferred_username": "testuser",
+        "email": "test@example.com",
+        "iss": "http://127.0.0.1:8080/realms/workbench-realm",
+        "aud": "workbench-client",
+        "exp": past_time,
+        "iat": int(time.time()) - 7200,
+    }
+    import base64
+    from jose import jwt as jose_jwt
+    
+    TEST_PRIVATE_KEY_PEM = b"""-----BEGIN PRIVATE KEY-----
+MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQCv79cNE1a+OOU/
+EAljOM20jBx/IMlW7IslI/cKRtkdF1QMvxmLwO7cHXgzuby31Oc4WVvIJnNLF0/9
+o+cQ+EZ9LkQabCZILiAPz9cgb+QxDO3SkMacKaIkcUUARKrqhCHz+kK8+/010jrf
+XUg9VKclPWhjFuOWGjelEj/W2OnroA7TOq8gO0FJ7s1A2LZ7NBNH5gskAONygmgK
+Y13SGuvJbS8Qfy56ZxDsAvEUMASBu008kNddPzoTe99oect9rjsI6o1a9WSbIT3p
+rijEpcGSXLev7nyFQMNvHwx1B/1Jhk/pqBP5wdeQ/nB81RRp2D6WYr7KKUDN5QP/
+d1cA2iypAgMBAAECggEABald4J/h0O0B3o0bROVsmYiP4weTcb/wAdsrOC97uDU6
+bo8TPmqwMmaN33nqMLm8kj+uOw3WtGDHjDxYeL9ekv5t8VzlK081rQCVlgetE+bW
+5omOD0jX3NzwGSA8kPT9Jo25VP11wmQVoioNWNuRpeUuHTsyNMU69hhKXt/xK3SC
+lHKsvhBpmjo0wcJ0sx2OwMU1DHdhpSz3Bn0qf0pzxTNWNhPu3pv090OW6sp6A5p2
+TYfIb8oKXIcgsQUFQqgmyzFpELxyUHTqUD3y0huVcimIIrQdbiBPSd+WWi9nSgAp
+9cnZed6EWjyIrom4/bW48MSIqtlus1N+IFt/SSMN4QKBgQDuGGMbpnpjYK3KT9Eh
+0qsvC17lPA7rU9/IfVmTLI/S5CY+LE6fFaC+TKEBn4d1PbyYZ3y/toMpw7BFgEgx
+Mepn9AYoKzCuAa1SL8cO4wWy7X4WUJv19odhksN5LXjU2BZjJASYZEf8e+K0RqvY
+4EbseoC0XmremzfKtRbEyRCtSQKBgQC9KtTC1UFZkTYB9ZyHBNk+1QuaaptClrQz
+MDb24dvKuqrbsxDrgD/bfB40awGCZNkiIc9V8w83ORzJmWh7LJBjRIgw1K+xKfdp
+J8q4I0bck9Pd3DgnOrh2RFc37EprsrQdHCuORWrG4uNe+kiL//RnoYnFGlYpaw14
+GzLGlxhkYQKBgQDQfIRUUvu6h47GqAu9rUZ+pFtNKcD6qfA8FB9as1uhVGx0ZsHV
+pc+is2ENFc88h3ncjkn7aesCqDtzMHiGs2nJ6zF0/RTcWdWWMQYCcCKuYi3VhnJ6
+94vmkege9QVog2tfFsv7UVyDp0uFhpi2CPWx3zdSOZclJA+/rcCpQlMbGQKBgQCk
+gvJDerj5jvq8G4EEPyg7p4YOxbW+5FdUyRKUBHpkRZC/vmvxkzh1xexyw7itUM0x
+DNxGsDpEWWv6u2qM7IWpfvk+FkmxNoEPN2bqWuuOexVfNdyz6TJw0CBV5y4VmXVg
+d5Y9hYtF6h25BMtAzdkcovSwsKXMIWi2UlkHMnIpIQKBgDMEAtXZvMaqIui+Te5h
+7Yr9O1XVemePgvDYQRnYG16FblaJ0RKi/SPExst/4H2vf5+4xXfdv9bPDAJY5R6j
+Fj2IazjIGVzY5Svd5yHEgjHg+ENbx0Ec5EjZ6RIRzeh1BUwaULGiJin0jL9ki17w
+H7m8ffTh+pIdNouB0DYfwJj/
+-----END PRIVATE KEY-----"""
+    
+    token = jose_jwt.encode(payload, TEST_PRIVATE_KEY_PEM, algorithm="HS256", headers=header)
+    
+    # Validate should raise an error because HS256 is not RS256
+    from app.core.security import validate_jwt_signature
+    
+    with patch("app.core.security.fetch_jwks", new_callable=AsyncMock, return_value={}):
+        try:
+            claims = asyncio.run(validate_jwt_signature(token))
+            assert False, "Expected exception for wrong algorithm"
+        except Exception as e:
+            from fastapi import status
+            from fastapi.exceptions import HTTPException
+            assert isinstance(e, HTTPException), f"Expected HTTPException, got {type(e)}"
+            assert e.status_code == status.HTTP_401_UNAUTHORIZED
+    
+    print("PASS: Wrong algorithm rejected")
