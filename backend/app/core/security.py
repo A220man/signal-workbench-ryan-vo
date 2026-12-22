@@ -22,6 +22,9 @@ security_bearer = HTTPBearer(auto_error=False)
 # In-memory test token store for local protocol tests and mock OIDC verification
 _MOCK_OIDC_KEYS: Dict[str, dict] = {}
 
+# JWT algorithm used for token validation
+JWT_ALGORITHM = "RS256"
+
 # JWKS cache with TTL
 _JWKS_CACHE: Dict[str, tuple[Dict, float]] = {}
 _JWKS_TTL_SECONDS = 3600  # 1 hour
@@ -182,7 +185,7 @@ async def validate_jwt_signature(token: str) -> dict:
         claims = jwt.decode(
             token,
             key,
-            algorithms=["RS256"],
+            algorithms=[JWT_ALGORITHM],
             audience=settings.OIDC_AUDIENCE,
             issuer=settings.OIDC_ISSUER,
             options={"verify_aud": True, "verify_iss": True, "verify_exp": True, "verify_nbf": True, "verify_iat": True},
