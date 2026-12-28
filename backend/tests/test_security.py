@@ -615,3 +615,49 @@ H7m8ffTh+pIdNouB0DYfwJj/
             assert e.status_code == status.HTTP_401_UNAUTHORIZED
     
     print("PASS: Wrong algorithm rejected")
+
+def test_validate_jwt_signature_no_matching_kid():
+    """Verify that validate_jwt_signature rejects tokens with kid not in JWKS.
+
+    Acceptance criterion: Token signature validation rejects tokens whose
+    header kid does not match any key in the fetched JWKS.
+    """
+    import asyncio
+    from unittest.mock import patch, AsyncMock
+    from jose import jwt as jose_jwt
+    from tests.test_security import TEST_PRIVATE_KEY_PEM, TEST_JWKS
+    from app.core.security import validate_jwt_signature
+    import time
+
+    # Create a JWT with a kid that does NOT exist in TEST_JWKS
+    # TEST_JWKS has kid 'test-key-1', so use 'nonexistent-kid-999'
+    payload = {
+        "sub": "test-user-id",
+        "preferred_username": "testuser",
+        "email": "test@example.com",
+        "iss": "http://127.0.0.1:8080/realms/workbench-realm",
+        "aud": "workbench-client",
+        "exp": int(time.time()) + 3600,
+        "iat": int(time.time()),
+    }
+
+    token = jose_jwt.encode(
+        payload,
+        TEST_PRIVATE_KEY_PEM,
+        algorithm="RS256",
+        headers={"kid": "nonexistent-kid-999"},  # Not in TEST_JWKS
+    )
+
+    # Mock fetch_jwks to return TEST_JWKS (which only has test-key-1)
+    with patch("app.core.security.fetch_jwks", new_callable=AsyncMock, return_value=TEST_JWKS):
+        try:
+            claims = asyncio.run(validate_jwt_signature(token))
+            assert False, "Expected HTTPException for kid not in JWKS"
+        except Exception as e:
+            from fastapi import status
+            from fastapi.exceptions import HTTPException
+            assert isinstance(e, HTTPException), f"Expected HTTPException, got {type(e)}"
+            assert e.status_code == status.HTTP_401_UNAUTHORIZED
+            assert "no matching key" in e.detail.lower()
+
+    print("PASS: No matching kid rejected")
